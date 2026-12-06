@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Моя игра</title>
+</head>
+<body style="margin:0; overflow:hidden;">
+<script>
+  document.body.innerHTML=`<style>body{background:#090d16;color:#fff;font-family:sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;user-select:none;overflow:hidden}.box{background:#1e293b;padding:20px;border-radius:16px;width:340px;text-align:center;box-shadow:0 10px 30px #000;position:relative}.shake{animation:sh .15s}@keyframes sh{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}.arena{position:relative;height:100px;display:flex;justify-content:center;align-items:center}#m{font-size:75px;cursor:pointer;transition:.05s}#m:active{transform:scale(.88)}#pet{position:absolute;right:25px;bottom:5px;font-size:36px;display:none;animation:bob 1s infinite alternate}@keyframes bob{to{transform:translateY(-8px)}}.bar{background:#0f172a;height:14px;border-radius:7px;overflow:hidden;margin:6px 0}#hp{background:#ef4444;height:100%;width:100%;transition:.1s}#cb{background:#38bdf8;height:100%;width:0%}.skills{display:flex;gap:6px;margin:10px 0}.sk{flex:1;background:#0284c7;padding:8px 4px;font-size:11px}button{width:100%;padding:8px;margin-top:6px;border:none;border-radius:8px;background:#334155;color:#fff;font-weight:bold;cursor:pointer;font-size:13px}button:hover:not(:disabled){background:#475569}button:disabled{opacity:.4}.pop{position:absolute;font-weight:bold;pointer-events:none;animation:up .6s forwards}@keyframes up{to{opacity:0;transform:translateY(-45px)}}.lnk{cursor:pointer;text-decoration:underline;color:#94a3b8}.lnk:hover{color:#fff}</style><div class="box" id="box"><div id="inf" style="font-size:13px;color:#94a3b8"></div><div id="loot" style="font-size:12px;color:#34d399;margin-top:4px"></div><div id="tm" style="color:#f87171;height:18px;font-weight:bold;font-size:14px"></div><div class="arena"><div id="m">👾</div><div id="pet">🐉</div></div><div class="bar"><div id="hp"></div></div><div id="hpt" style="font-size:12px"></div><div class="bar" style="height:5px"><div id="cb"></div></div><div class="skills"><button class="sk" id="s1"></button><button class="sk" id="s2"></button><button class="sk" id="s3" style="background:#d97706"></button></div><h2 id="g" style="color:#fbbf24;margin:6px 0"></h2><button id="b1"></button><button id="b2"></button><button id="b3"></button><button id="b4" style="background:#0f766e"></button><button id="pr" style="background:#7e22ce"></button><div style="display:flex;justify-content:space-between;font-size:11px;color:#64748b;margin-top:8px"><span>[Пробел] Удар | [1-3] Навыки</span><span><span class="lnk" id="exp">Сохранить</span> | <span class="lnk" id="imp">Загрузить</span></span></div></div>`;
+
+(function() {
+  const $ = id => document.getElementById(id);
+  let s = { g:0, lvl:1, k:0, dpc:1, dps:0, cr:5, pet:0, c1:10, c2:25, c3:60, c4:150, soul:1, wpn:{name:'Ржавый нож', mult:1} };
+  try { let sv = localStorage.getItem('ab_clicker'); if (sv) s = JSON.parse(sv); } catch(e) {}
+
+  let cmb=0, mhp=10, hp=10, bt=10, ac=null, cd1=0, cd2=0, cd3=0, storm=0, greed=0, isChest=false, tick=0;
+  const icons = ['👾','🤖','🕷️','👹','🐉','💀'];
+  const wpns = [{name:'Лазерный меч',mult:1.5},{name:'Плазмоган',mult:2.2},{name:'Аннигилятор',mult:3.5},{name:'Клинок Хаоса',mult:5.0}];
+
+  function calcHp() {
+    mhp = Math.max(5, Math.floor(10 * Math.pow(1.5, s.lvl - 1) * (s.lvl % 5 === 0 ? 5 : (isChest ? 0.6 : 1))));
+    hp = mhp; bt = 10;
+    $('m').innerText = isChest ? '🎁' : icons[s.lvl % icons.length];
+  }
+
+  function snd(f, t='sine') {
+    try {
+      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+      let o = ac.createOscillator(), v = ac.createGain();
+      o.type = t; o.frequency.value = f;
+      v.gain.setValueAtTime(0.08, ac.currentTime);
+      v.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.12);
+      o.connect(v); v.connect(ac.destination);
+      o.start(); o.stop(ac.currentTime + 0.12);
+    } catch(e) {}
+  }
+
+  function pop(txt, col='#fff') {
+    let el = document.createElement('div');
+    el.className = 'pop'; el.innerText = txt; el.style.color = col;
+    el.style.left = (120 + Math.random()*70) + 'px'; el.style.top = '100px';
+    $('box').appendChild(el);
+    setTimeout(() => el.remove(), 600);
+  }
+
+  function ui() {
+    let st = isChest ? '🎁 СУНДУК!' : (s.lvl%5===0 ? 'БОСС!' : 'Убито: '+s.k+'/5');
+    $('inf').innerText = `Ур. ${s.lvl} | ${st} | Души: x${s.soul}`;
+    $('loot').innerText = `Оружие: ${s.wpn.name} (x${s.wpn.mult})`;
+    $('tm').innerText = s.lvl%5===0 && !isChest ? `⏳ ${bt.toFixed(1)}с` : '';
+    $('pet').style.display = s.pet > 0 ? 'block' : 'none';
+    $('hp').style.width = Math.max(0, hp/mhp*100) + '%';
+    $('hpt').innerText = `${Math.max(0, Math.ceil(hp))} / ${mhp} HP`;
+    $('cb').style.width = cmb + '%';
+    $('g').innerText = '🪙 ' + Math.floor(s.g);
+    $('s1').innerText = cd1 > 0 ? `☄️ ${cd1}с` : '[1] Метеорит'; $('s1').disabled = cd1 > 0;
+    $('s2').innerText = storm > 0 ? `⚡ ${storm}с` : (cd2 > 0 ? `⚡ ${cd2}с` : '[2] Шторм'); $('s2').disabled = cd2 > 0 || storm > 0;
+    $('s3').innerText = greed > 0 ? `💰 x2 (${greed}с)` : (cd3 > 0 ? `💰 ${cd3}с` : '[3] Золото x2'); $('s3').disabled = cd3 > 0 || greed > 0;
+    let mult = s.soul * s.wpn.mult;
+    $('b1').innerText = `⚔️ Урон ${Math.floor(s.dpc*mult)} — ${s.c1}`; $('b1').disabled = s.g < s.c1;
+    $('b2').innerText = `🤖 Авто ${Math.floor(s.dps*mult)}/с — ${s.c2}`; $('b2').disabled = s.g < s.c2;
+    $('b3').innerText = `💥 Крит ${s.cr}% — ${s.cr>=80 ? 'МАКС' : s.c3}`; $('b3').disabled = s.g < s.c3 || s.cr >= 80;
+    $('b4').innerText = `🐉 Дракон Ур.${s.pet} (Огонь x${s.pet*3}) — ${s.c4}`; $('b4').disabled = s.g < s.c4;
+    $('pr').disabled = s.lvl < 5;
+    $('pr').innerText = s.lvl >= 5 ? `✨ Вознесение (+x${Math.floor(s.lvl/3)} к силе)` : '✨ Вознесение (с 5 ур.)';
+  }
+
+  function hit(d, isManual=false, isCrit=false, customCol=null) {
+    hp -= d;
+    if (isManual || customCol) {
+      pop((isCrit ? '💥' : '') + Math.floor(d), customCol || (isCrit ? '#fbbf24' : '#fff'));
+      if (isCrit) { $('box').classList.remove('shake'); void $('box').offsetWidth; $('box').classList.add('shake'); }
+    }
+    if (hp <= 0) {
+      snd(isChest ? 850 : 140, 'square');
+      let goldGain = Math.ceil(mhp * 0.45) * (isChest ? 5 : 1) * (greed > 0 ? 2 : 1);
+      s.g += goldGain;
+      if (isChest) pop(`+🪙${goldGain}!`, '#fbbf24');
+      if (Math.random() < 0.25) {
+        let drop = wpns[Math.min(wpns.length-1, Math.floor(s.lvl/4))];
+        if (drop.mult > s.wpn.mult) { s.wpn = drop; pop('НОВЫЙ ЛУТ!', '#34d399'); }
+      }
+      if (!isChest) {
+        if (s.lvl % 5 === 0) { s.lvl++; s.k = 0; } else if (++s.k >= 5) { s.lvl++; s.k = 0; }
+      }
+      isChest = (s.lvl % 5 !== 0 && Math.random() < 0.15);
+      calcHp();
+    }
+    ui();
+  }
+
+  function attack() {
+    cmb = Math.min(100, cmb + 15);
+    let isC = Math.random() * 100 < s.cr;
+    snd(isC ? 600 : 250);
+    hit(s.dpc * s.soul * s.wpn.mult * (1 + cmb / 25) * (isC ? 4 : 1), true, isC);
+  }
+
+  $('m').onclick = attack;
+  $('s1').onclick = () => { if (cd1 <= 0) { cd1 = 12; snd(100, 'sawtooth'); hit(s.dpc * s.soul * s.wpn.mult * 25, true, true); } };
+  $('s2').onclick = () => { if (cd2 <= 0) { storm = 5; cd2 = 20; snd(700); ui(); } };
+  $('s3').onclick = () => { if (cd3 <= 0) { greed = 8; cd3 = 25; snd(900); ui(); } };
+  $('b1').onclick = () => { if (s.g >= s.c1) { s.g -= s.c1; s.dpc++; s.c1 = Math.floor(s.c1 * 1.4); snd(450); ui(); } };
+  $('b2').onclick = () => { if (s.g >= s.c2) { s.g -= s.c2; s.dps += 2; s.c2 = Math.floor(s.c2 * 1.4); snd(450); ui(); } };
+  $('b3').onclick = () => { if (s.g >= s.c3 && s.cr < 80) { s.g -= s.c3; s.cr += 5; s.c3 = Math.floor(s.c3 * 1.6); snd(450); ui(); } };
+  $('b4').onclick = () => { if (s.g >= s.c4) { s.g -= s.c4; s.pet++; s.c4 = Math.floor(s.c4 * 1.7); snd(550); ui(); } };
+  $('pr').onclick = () => {
+    if (s.lvl < 5) return;
+    s.soul += Math.floor(s.lvl / 3);
+    Object.assign(s, { g:0, lvl:1, k:0, dpc:1, dps:0, cr:5, pet:0, c1:10, c2:25, c3:60, c4:150 });
+    isChest = false; calcHp(); snd(800); ui();
+  };
+
+  $('exp').onclick = () => { prompt('Скопируй этот код сохранения:', btoa(unescape(encodeURIComponent(JSON.stringify(s))))); };
+  $('imp').onclick = () => {
+    let code = prompt('Вставь код сохранения:');
+    if (code) { try { s = JSON.parse(decodeURIComponent(escape(atob(code)))); calcHp(); ui(); } catch(e) { alert('Неверный код!'); } }
+  };
+
+  document.onkeydown = e => {
+    if (e.code === 'Space') { e.preventDefault(); attack(); }
+    if (e.key === '1') $('s1').click();
+    if (e.key === '2') $('s2').click();
+    if (e.key === '3') $('s3').click();
+  };
+
+  setInterval(() => {
+    tick++;
+    if (s.dps > 0) hit(s.dps * s.soul * s.wpn.mult / 10);
+    if (s.pet > 0 && tick % 20 === 0) {
+      let fireDmg = (s.dpc + s.dps) * s.soul * s.wpn.mult * s.pet * 3;
+      hit(fireDmg, false, false, '#f97316');
+    }
+    if (storm > 0) attack();
+    if (cmb > 0) cmb = Math.max(0, cmb - 3);
+    if (s.lvl % 5 === 0 && !isChest && (bt -= 0.1) <= 0) { s.lvl--; s.k = 0; calcHp(); }
+    ui();
+  }, 100);
+
+  setInterval(() => {
+    if (cd1 > 0) cd1--; if (cd2 > 0) cd2--; if (cd3 > 0) cd3--; if (storm > 0) storm--; if (greed > 0) greed--;
+    try { localStorage.setItem('ab_clicker', JSON.stringify(s)); } catch(e) {}
+  }, 1000);
+
+  calcHp(); ui();
+})();
+
+</script>
+</body>
+</html>
